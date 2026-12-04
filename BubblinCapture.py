@@ -1133,6 +1133,15 @@ class EditBarWindow(tk.Toplevel):
         tk.Label(
             row3, text="Pillow:", bg="#FFFFFF", fg="#0284C7", font=make_font(9, bold=True)
         ).pack(side=tk.LEFT, padx=(2, 4))
+        tk.Button(
+            row3,
+            text="원본",
+            bg="#E0F2FE",
+            fg="#0369A1",
+            font=make_font(8, bold=True),
+            padx=5,
+            command=self.floating.restore_original_image,
+        ).pack(side=tk.LEFT, padx=2)
         for eff in get_effect_list():
             short = eff.label.split("(")[0]
             tk.Button(
@@ -1273,7 +1282,8 @@ class FloatingImageWindow(tk.Toplevel):
         self.capture_mode = capture_mode
         self.applied_effect_label = "원본"
 
-        self.base_pil = pil_img.convert("RGBA").copy()
+        self.original_pil = pil_img.convert("RGBA").copy()
+        self.base_pil = self.original_pil.copy()
         self.draw_pil = Image.new("RGBA", self.base_pil.size, (0, 0, 0, 0))
         self.w, self.h = self.base_pil.size
 
@@ -1281,8 +1291,9 @@ class FloatingImageWindow(tk.Toplevel):
         self.draw_mode = EditBarWindow.MODE_PEN
         self.brush_size = 5
         self.brush_color = "#FF0000"
-        self.history: List[Tuple[Image.Image, Image.Image]] = []
+        self.history: List[Tuple[Image.Image, Image.Image, str]] = []
         self.history_index = 0
+        self._edit_start_snapshot: Optional[Tuple[Image.Image, str]] = None
 
         self._always_on_top = True
         self._is_holding = False
@@ -1381,6 +1392,19 @@ class FloatingImageWindow(tk.Toplevel):
             self.app_controller.notify("필터 적용", f"{effect_key} 필터를 적용했습니다.")
         self._render_canvas()
 
+    def restore_original_image(self) -> None:
+        self.base_pil = self.original_pil.copy()
+        self.applied_effect_label = "원본"
+        if self.is_drawing_mode:
+            self._push_history()
+        else:
+            self.draw_pil = Image.new("RGBA", self.base_pil.size, (0, 0, 0, 0))
+            merged = self.merged_pil()
+            self.app_controller.last_captured_pil = merged.copy()
+            ImageSaver.copy_to_clipboard(merged)
+            self.app_controller.notify("원본 복원", "필터를 해제하고 원본 이미지로 복원했습니다.")
+        self._render_canvas()
+
     def start_editing(self, initial_mode: str = EditBarWindow.MODE_PEN) -> None:
         if self.edit_bar is not None and self.edit_bar.winfo_exists():
             self.edit_bar._select_mode(initial_mode)
@@ -1392,7 +1416,8 @@ class FloatingImageWindow(tk.Toplevel):
         self.draw_mode = initial_mode
         self._is_holding = False
         self._active_button = 0
-        self.history = [(self.base_pil.copy(), self.draw_pil.copy())]
+        self._edit_start_snapshot = (self.base_pil.copy(), self.applied_effect_label)
+        self.history = [(self.base_pil.copy(), self.draw_pil.copy(), self.applied_effect_label)]
         self.history_index = 0
 
         self.edit_bar = EditBarWindow(self)
@@ -1408,6 +1433,11 @@ class FloatingImageWindow(tk.Toplevel):
             self.app_controller.last_captured_pil = self.base_pil.copy()
             self.app_controller.add_to_session_gallery(self.base_pil, mode="편집 완료")
             ImageSaver.copy_to_clipboard(self.base_pil)
+        elif self._edit_start_snapshot is not None:
+            snap_pil, snap_lbl = self._edit_start_snapshot
+            self.base_pil = snap_pil.copy()
+            self.applied_effect_label = snap_lbl
+        self._edit_start_snapshot = None
         self.draw_pil = Image.new("RGBA", self.base_pil.size, (0, 0, 0, 0))
         self.history.clear()
         self.history_index = 0
@@ -1425,7 +1455,7 @@ class FloatingImageWindow(tk.Toplevel):
 
     def _push_history(self) -> None:
         self.history = self.history[: self.history_index + 1]
-        self.history.append((self.base_pil.copy(), self.draw_pil.copy()))
+        self.history.append((self.base_pil.copy(), self.draw_pil.copy(), self.applied_effect_label))
         max_len = self.MAX_UNDO_STEPS + 1
         if len(self.history) > max_len:
             self.history = self.history[-max_len:]
@@ -1443,9 +1473,10 @@ class FloatingImageWindow(tk.Toplevel):
         if not self.is_drawing_mode or self.history_index <= 0:
             return
         self.history_index -= 1
-        base, draw = self.history[self.history_index]
+        base, draw, eff_lbl = self.history[self.history_index]
         self.base_pil = base.copy()
         self.draw_pil = draw.copy()
+        self.applied_effect_label = eff_lbl
         self._sync_history_buttons()
         self._render_canvas()
 
@@ -1453,9 +1484,10 @@ class FloatingImageWindow(tk.Toplevel):
         if not self.is_drawing_mode or self.history_index >= len(self.history) - 1:
             return
         self.history_index += 1
-        base, draw = self.history[self.history_index]
+        base, draw, eff_lbl = self.history[self.history_index]
         self.base_pil = base.copy()
         self.draw_pil = draw.copy()
+        self.applied_effect_label = eff_lbl
         self._sync_history_buttons()
         self._render_canvas()
 
@@ -1670,6 +1702,8 @@ class FloatingImageWindow(tk.Toplevel):
             )
 
         filter_menu = tk.Menu(menu, tearoff=0)
+        filter_menu.add_command(label="원본으로 복원", command=self.restore_original_image)
+        filter_menu.add_separator()
         for eff in get_effect_list():
             filter_menu.add_command(
                 label=eff.label,
@@ -3451,6 +3485,7 @@ def run_self_test(marker_path: Optional[str] = None) -> int:
         root = tk.Tk()
         app = ScreenshotApp(root, headless_test=True)
         sample = Image.new("RGBA", (140, 100), (40, 120, 210, 255))
+        ImageDraw.Draw(sample).rectangle([20, 20, 90, 70], fill=(240, 80, 60, 255))
 
         app.settings_window.rec_hotkey.start_recording()
         app.settings_window.rec_hotkey.process_key_event(83, "??", mods=["ctrl", "shift"])
@@ -3518,6 +3553,21 @@ def run_self_test(marker_path: Optional[str] = None) -> int:
         qb.show_at_top_center(100, 100)
         assert qb.winfo_exists()
         qb.destroy()
+
+        pre_bytes = fw.merged_pil().tobytes()
+        fw.start_editing()
+        fw.apply_inline_effect("contour")
+        assert fw.merged_pil().tobytes() != pre_bytes
+        assert fw.edit_bar is not None
+        fw.edit_bar.cancel_changes()
+        assert fw.merged_pil().tobytes() == pre_bytes, "Filter was not reverted on cancel!"
+        assert fw.applied_effect_label == "원본"
+
+        fw.apply_inline_effect("emboss")
+        assert fw.merged_pil().tobytes() != pre_bytes
+        fw.restore_original_image()
+        assert fw.merged_pil().tobytes() == pre_bytes
+        assert fw.applied_effect_label == "원본"
 
         fw.start_editing(EditBarWindow.MODE_MOSAIC)
         assert fw.draw_mode == EditBarWindow.MODE_MOSAIC
