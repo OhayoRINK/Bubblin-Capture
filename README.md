@@ -66,7 +66,7 @@
 ## 실행 방법 (Quick Start)
 
 ### 1) 단일 실행 파일(`.exe`)로 바로 실행
-1. 필요에 따라 `BubblinCapture.exe`(Full) 또는 `BubblinCapture_Lite.exe`(Lite)를 실행합니다. (Windows 시스템 기본 폰트인 `맑은 고딕`을 사용합니다. 원하는 폰트가 있다면 자유롭게 추가하여 사용 가능합니다.)
+1. 필요에 따라 `BubblinCapture.exe`(Full) 또는 `BubblinCapture_Lite.exe`(Lite)를 실행합니다. (폰트의 경우Windows 시스템 기본 폰트인 `맑은 고딕`을 사용합니다. 원하는 폰트가 있다면 자유롭게 추가하여 사용 가능합니다.)
 2. 시스템 트레이 아이콘 또는 플로팅 컨트롤 바에서 캡처, 임시 갤러리, 통계, 설정을 이용할 수 있습니다.
 
 ### 2) Python 소스로 실행 (Python 3.10+ / Windows)
@@ -80,7 +80,7 @@ python BubblinCapture.py
 
 ## EXE 빌드 방법 (Build from Source)
 
-프로젝트 루트에서 `build_exe.bat`을 실행하면 안 쓰는 GPU/동영상 코덱 DLL을 제거한 **Full 버전(`BubblinCapture.exe`)**과 **Lite 버전(`BubblinCapture_Lite.exe`)** 두 가지 단일 실행 파일이 모두 빌드 및 자동 점검(`--self-test`)됩니다.
+프로젝트 루트에서 `build_exe.bat`을 실행하면 안 쓰는 GPU/동영상 코덱 DLL을 제거한 **Full 버전(`BubblinCapture.exe`)** 과 **Lite 버전(`BubblinCapture_Lite.exe`)** 두 가지 단일 실행 파일이 모두 빌드 및 자동 점검(`--self-test`)됩니다.
 
 ```bat
 build_exe.bat
